@@ -50,6 +50,7 @@ pred_adapter_kv: False
 pred_self_attention: True
 pred_dyadic_dims: False
 pred_mlp_adaln: True
+pred_dropout_rate: 0.0
 num_class_tokens: 0
 num_register_tokens: 0
 
@@ -140,7 +141,7 @@ training_config:
   training_mode: ["masking"]
 
   num_mini_epochs: 64
-  samples_per_mini_epoch: 16384
+  samples_per_mini_epoch: 262144
   shuffle: True
 
   start_date: 1979-01-01T00:00
