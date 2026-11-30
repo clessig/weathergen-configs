@@ -1,0 +1,16 @@
+
+# train_logging:
+#   terminal: 10
+
+# reset istep so that one runs through a complete training cycle with warmup
+general.istep: 0 
+
+# introduce forecast engine
+fe_num_blocks: 10 
+fe_layer_norm_after_blocks: [5] 
+freeze_modules: ".*encoder.*|.*q_cells.*|.*latent.*|.*ERA5.*" 
+
+training_config :
+  forecast: 
+    num_steps: 3
+    
