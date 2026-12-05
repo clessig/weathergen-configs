@@ -26,7 +26,7 @@ ae_adapter_with_residual: True
 ae_adapter_dropout_rate: 0.1
 
 ae_global_dim_embed: 2048
-ae_global_num_blocks: 6
+ae_global_num_blocks: 4
 ae_global_num_heads: 32
 ae_global_dropout_rate: 0.1
 ae_global_with_qk_lnorm: True
@@ -52,7 +52,7 @@ pred_dyadic_dims: False
 pred_mlp_adaln: True
 pred_dropout_rate: 0.0
 num_class_tokens: 0
-num_register_tokens: 0
+num_register_tokens: 32
 
 # number of steps offset applied to first target window; if set to zero and forecast_steps=0 then
 # one is training an auto-encoder
@@ -128,7 +128,7 @@ train_logging:
 # parameters for data loading
 data_loading :
 
-  num_workers: 8
+  num_workers: 4
   num_workers_validation: 0
   rng_seed: ???
   repeat_data_in_mini_epoch : False
