@@ -7,7 +7,7 @@
 # granted to it by virtue of its status as an intergovernmental organisation
 # nor does it submit to any jurisdiction.
 
-GPM_CORRA :
+GPM_DPR :
   type : obs
   stream_id : 90
   filenames : ['observations-file-2014-2025-gpm-corra-o512-v1.zarr']
@@ -34,4 +34,34 @@ GPM_CORRA :
   pred_head : 
     ens_size : 1
     num_layers : 1
+
+
+GPM_GMI :
+  type : obs
+  stream_id : 91
+  filenames : ['observations-od-ai-0001-2015-2023-gpm-gmi9-o400-v1.zarr']
+  geoinfo_channels : ['cos_local_time', 'sin_local_time', 'cos_julian_day', 'sin_julian_day', 'cos_sza']
+  loss_weight : 1.0
+  masking_override :
+    model_input :
+      masking_strategy_config :
+        rate: 1.0
+  token_size : 256
+  forcing: True
+  embed : 
+    net : transformer
+    num_tokens : 1
+    num_heads : 2
+    dim_embed : 256
+    num_blocks : 2
+  embed_target_coords : 
+    net : linear
+    dim_embed : 256
+  target_readout :
+    num_layers : 2
+    num_heads : 4
+  pred_head : 
+    ens_size : 1
+    num_layers : 1
+
 
