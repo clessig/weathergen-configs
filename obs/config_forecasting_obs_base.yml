@@ -93,7 +93,7 @@ norm_type: "LayerNorm"
 
 # streams_directory: "./weathergen-configs/streams_obs/base/"
 # streams_directory: "./weathergen-configs/streams_obs/base_geos_n320/"
-streams_directory: "./weathergen-configs/streams_obs/v1/"
+streams_directory: "./weathergen-configs/streams_obs/v2/"
 streams: ???
 
 # type of zarr_store
