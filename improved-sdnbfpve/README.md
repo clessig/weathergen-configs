@@ -7,7 +7,7 @@ The sdnbfpve training chain ([../reproduce-sdnbfpve](../reproduce-sdnbfpve)) wit
 Changes are in two independent groups, so their effects can be separated:
 
 1. **Config fixes**: `stage1_jepa_pretrain.yml`, marked `improved:`. These are the same as in `config/repro_sdnbfpve/improved/` on the merge branch.
-2. **Data**: `streams/`. Stage files 2–4 are sdnbfpve's, with only `streams_directory` changed.
+2. **Data**: `streams/`, including an ERA5 target without `q_10`. Stage files 2–4 are sdnbfpve's, with only `streams_directory` changed.
 
 | Stage | Config | sdnbfpve's run | Nodes (GPUs) | Starts from | Steps |
 |---|---|---|---|---|---|
@@ -30,6 +30,8 @@ A mini-epoch is 8,192 samples, rounded down to a multiple of the loader workers 
 
 `cycle_momentum: True` is kept on purpose, so beta1 behaves as in sdnbfpve. Changing the optimiser as well would confound the effect of the other fixes. It can be tested on its own later.
 
+The validation EMA (`validate_with_ema` in stage 2, inherited by stages 3–4) is also kept as in sdnbfpve, but it does less than its name says. The code reads `ema_halflife_in_thousands: 600` as 600 samples, not 600,000: a half-life of 75 steps in stage 2 and 19 steps in stages 3–4, so the EMA weights are close to the raw ones. A longer half-life is not safe with the current code. Checkpoints hold only the EMA weights, and a resumed run starts from them. A half-life of thousands of steps would undo the cooldowns and replace the weights at every restart. Fix the units in the code, and save the raw weights as well, before changing it.
+
 ## Data
 
 | Stream | sdnbfpve | Improved |
@@ -44,6 +46,16 @@ A mini-epoch is 8,192 samples, rounded down to a multiple of the loader workers 
 The new GEO streams keep sdnbfpve's GEO architecture and geoinfos (local time, Julian day, zenith, `cos_sza`). Visible channels are about 0 at night, not missing. The IASI, AVHRR and GHCNh streams keep the architecture of the streams they replace. IASI adds `cos_sza` to sdnbfpve's IASI geoinfos (local time, Julian day). Like the GEO streams' `cos_sza`, it is 0 at night and never missing. In a 6 h window the GEO streams have about twice as many points as sdnbfpve's: about 1.1–1.2 million per satellite. IASI has about the same, and GHCNh has about 40,000 against SurfaceCombined's 100,000.
 
 GHCNh wind is given as u, v and speed, like sdnbfpve's surface stream, which used `u10m`/`v10m`. Direction is not used: in degrees it wraps at north, and calm reports have no direction. Speed is kept because 1–4% of reports have a speed but no direction, mostly light, variable winds.
+
+**ERA5 target without `q_10`.** sdnbfpve's ERA5 target in stages 2–4 had 81 channels, including `q_10`, which is never an input in any stage, and is missing from the operational analysis. The model cannot infer stratospheric humidity from the other variables. In nhv6tkln's validation, its error was 0.12 from 6 h to 48 h, 8 times that of persistence (0.015). For every other variable, the error grows with lead time and is well below persistence's. As 1 of 81 channels it took 6–8% of the ERA5 loss. The target here has the other 80 channels. Removing it lowers the mean ERA5 loss by about 7% without any change in skill, so compare with sdnbfpve per channel, or averaged over the channels both runs share.
+
+Other ERA5 channels were checked and kept:
+- **Cloud cover** (`tcc`, `lcc`, `mcc`, `hcc`): learned well (0.16 at 6 h against persistence's 0.68), but these 4 channels take about 35% of the ERA5 loss. Down-weighting them is a separate choice.
+- **Radiation** (`ssrd`, `strd`): learned well.
+- **Upper-level humidity** (`q_150` to `q_400`): the store's extremes are a handful of points. In 24 random hours, less than one point per million was beyond 10 standard deviations.
+- **Operational analysis** (stage 4 input): its statistics agree with ERA5's within 0.1 standard deviations, except for the orography inputs `sdor` and `slor`. The operational model's orography is different, and `sdor`'s spread is about half of ERA5's. Stage 4 trains the encoder, so it can adapt.
+
+ERA5's hour-to-hour changes in upper-level humidity, cloud cover and `t_500` are about twice as large at 09 and 21 UTC, where its 12-hour assimilation windows meet. The configs cannot change this.
 
 The training dates are sdnbfpve's. Observation streams start in their own years: AVHRR 2001, IASI 2007, SEVIRI 2014, Himawari 2015, GOES-East and IODC 2017, GOES-West 2018. GHCNh starts in 1979.
 

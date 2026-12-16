@@ -62,7 +62,9 @@ training_config:
   samples_per_mini_epoch: 8192
   shuffle: True
 
-  start_date: 1980-01-01T00:00
+  # improved: from 1979 like stage 1 (sdnbfpve: 1980, no known reason; the sampler never reads
+  # before start_date). Stage 3 inherits these dates.
+  start_date: 1979-01-01T00:00
   end_date: 2022-12-31T00:00
 
   time_window_step: 06:00:00
@@ -134,6 +136,11 @@ validation_config:
   end_date: 2023-12-31T00:00
 
   # whether to track the exponential moving average of weights for validation
+  # Kept as in sdnbfpve. Despite its name, the code reads ema_halflife_in_thousands as a number of
+  # samples: 600 is a half-life of 75 steps here (8 samples per step) and 19 steps in stages 3-4
+  # (32), so the EMA weights are close to the raw ones. Checkpoints hold only the EMA weights, and a
+  # resumed run starts from them, so a long half-life would also undo the cooldown and swap the
+  # weights at every restart. Do not lengthen it before the code saves the raw weights too.
   validate_with_ema:
     enabled: True
     ema_ramp_up_ratio: 0.09
