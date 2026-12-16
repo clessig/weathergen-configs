@@ -1,0 +1,92 @@
+# Improved sdnbfpve
+
+The sdnbfpve training chain ([../reproduce-sdnbfpve](../reproduce-sdnbfpve)) with config fixes and newer, larger observation data. Model size, stages, dates, losses and learning rates are as in sdnbfpve, so results can be compared with it directly. The configs are for the merged develop code, `sophiex/merge-develop-into-v2` (checked at commit `37977f7e`).
+
+**Status: not runnable yet.** Two stores are still being built: GOES-West v2, and GHCNh with u/v wind (its filename is a `TODO` placeholder). See [Before training](#before-training).
+
+Changes are in two independent groups, so their effects can be separated:
+
+1. **Config fixes**: `stage1_jepa_pretrain.yml`, marked `improved:`. These are the same as in `config/repro_sdnbfpve/improved/` on the merge branch.
+2. **Data**: `streams/`. Stage files 2–4 are sdnbfpve's, with only `streams_directory` changed.
+
+| Stage | Config | sdnbfpve's run | Nodes (GPUs) | Starts from | Steps |
+|---|---|---|---|---|---|
+| 1. Temporal JEPA pre-train | `stage1_jepa_pretrain.yml` (base config) | wduc34ev | 2 (8) | scratch | 44,880 (44 mini-epochs) |
+| 2. 2-step forecast | `stage2_forecast_2step.yml` | rrvj7vjv | 2 (8) | stage 1 `chkpt00044` | 24,480 (24) |
+| 3. 8-step rollout, encoder frozen | `stage3_rollout_8step.yml` | nhv6tkln | 8 (32) | stage 2 `chkpt00024` | 2,048 (8) |
+| 4. Operational-analysis fine-tune | `stage4_operan_finetune.yml` | sdnbfpve | 8 (32) | stage 3 `chkpt00008` | 1,024 (4) |
+
+A mini-epoch is 8,192 samples, rounded down to a multiple of the loader workers per GPU: 1,020 steps on 8 GPUs with 12 workers, and 256 steps on 32 GPUs with 8 workers.
+
+## Config fixes
+
+| Setting | sdnbfpve | Improved | Why |
+|---|---|---|---|
+| `rope_2D_coord_scale` | 1.0 | 30.0 | Neighbouring cells are about 1 apart in 2D RoPE, instead of 0.03. |
+| `pe_global_latlon` | False | True | `pe_global` is computed from cell lat/lon. With cell indices, the code repeats every 1,024 cells. |
+| All dropout | 0.1 | 0.0 | Covers the encoder, forecast engine, prediction heads and JEPA predictor. This includes `pred_dropout_rate` and `embed_final_dropout_rate`, which default to 0.1 when unset. |
+| Stage 1 `num_mini_epochs` | 96, cut off at step 44,300 | 44, ends at step 44,880 | The schedule finishes with its 1,024-step cooldown, near sdnbfpve's hand-over step. In sdnbfpve, training was cut off at constant learning rate. |
+| Stage 2 length | cut off at step 23,920 | full 24 mini-epochs | Includes the 512-step cooldown, which sdnbfpve missed by 48 steps. |
+
+`cycle_momentum: True` is kept on purpose, so beta1 behaves as in sdnbfpve. Changing the optimiser as well would confound the effect of the other fixes. It can be tested on its own later.
+
+## Data
+
+| Stream | sdnbfpve | Improved |
+|---|---|---|
+| ERA5 (analysis input in stages 1–3, target in 2–4) | `aifs-ea-an-oper-0001-mars-n320-1979-2024-1h-v2-with-era51` | `aifs-ea-an-oper-0001-mars-n320-1979-2026-1h-v2-with-era51` |
+| Operational analysis (stage 4 input) | `aifs-od-an-oper-0001-mars-n320-2016-2025-6h-v1-for-single-v2` | `aifs-od-an-oper-0001-mars-n320-2016-2026-6h-v4-for-single-v3` |
+| Geostationary | 5 o256 streams: SEVIRI IR, GOES-16 IR/VIS, Himawari IR/VIS | 5 N320 hourly streams, one per satellite, all channels: SEVIRI 0° `observations-file-2014-2026-seviri-n320-1h-v1`, GOES-East `observations-file-2017-2026-abi-goes-n320-1h-v1`, Himawari `observations-file-2015-2026-combined-himawari-n320-1h-v1`, **SEVIRI IODC** `observations-file-2017-2026-seviri-iodc-n320-1h-v2`, **GOES-West** `observations-file-2018-2026-abi-goes-west-n320-1h-v2` |
+| IASI | 17 channels from 3 ea-ofb stores (`…-iasi-radiances-v1`) | 19 channels from `observations-od-ai-0001-2007-2025-combined-iasi-n320-v3` |
+| AVHRR | `observations-file-2001-2023-eumetsat-avhrr-o256-v4` | `observations-file-2001-2023-eumetsat-avhrr-o256-v5` |
+| Surface stations | SurfaceCombined (SYNOP, ships, buoys) `observations-ea-ofb-0001-1979-2025-combined-surface-v5` | **GHCNh** land stations, a new build of `observations-noaa-ghcnh-1979-2025-qc-v2.1-train` with u/v wind columns (not built yet). The `-holdout` stations are kept for verification. |
+
+The new GEO streams keep sdnbfpve's GEO architecture and geoinfos (local time, Julian day, zenith, `cos_sza`). Visible channels are about 0 at night, not missing. The IASI, AVHRR and GHCNh streams keep the architecture of the streams they replace. IASI adds `cos_sza` to sdnbfpve's IASI geoinfos (local time, Julian day). Like the GEO streams' `cos_sza`, it is 0 at night and never missing. In a 6 h window the GEO streams have about twice as many points as sdnbfpve's: about 1.1–1.2 million per satellite. IASI has about the same, and GHCNh has about 40,000 against SurfaceCombined's 100,000.
+
+GHCNh wind is given as u, v and speed, like sdnbfpve's surface stream, which used `u10m`/`v10m`. Direction is not used: in degrees it wraps at north, and calm reports have no direction. Speed is kept because 1–4% of reports have a speed but no direction, mostly light, variable winds.
+
+The training dates are sdnbfpve's. Observation streams start in their own years: AVHRR 2001, IASI 2007, SEVIRI 2014, Himawari 2015, GOES-East and IODC 2017, GOES-West 2018. GHCNh starts in 1979.
+
+### `data_paths`
+
+At ECMWF, add these to `data_paths` in your private config. The first entry that holds a file wins.
+
+```yaml
+- /home/mlx/ai-ml/datasets              # ERA5, operational analysis
+- /ec/weathergen/geos/geos_n320_1h      # GEO streams
+- /ec/project/dop/dop-zarrs             # IASI
+- /ec/weathergen/ghcnh                  # GHCNh
+- /ec/weathergen/avhrr                  # AVHRR
+```
+
+All are visible from the AG GPU nodes. Elsewhere, for example on JUPITER, check that the stores have been copied.
+
+## Running the chain
+
+As for the reproduction: clone (or link) this repository inside your WeatherGenerator checkout as `weathergen-configs`, then launch from the WeatherGenerator directory:
+
+```bash
+uv run ../WeatherGenerator-private/hpc/launch-slurm.py \
+  --config-dir weathergen-configs/improved-sdnbfpve \
+  --pipeline weathergen-configs/improved-sdnbfpve/improved_sdnbfpve_pipeline.yml
+```
+
+`--config-dir` is required: each run gets a copy of the code with only git-tracked files plus the YAML files under `--config-dir`. Each stage starts from the previous stage's final checkpoint. If a stage does not finish within its chained jobs, the next stage stops at start-up because the checkpoint is missing. See the pipeline file for job lengths.
+
+## Before training
+
+- **GOES-West v2** is still being built: its store has no data yet, and the stream fails to open until it is finished.
+- **GHCNh with u/v** is being built. When it exists, set `filenames` in the four `streams/*/ghcnh.yml` (a `TODO` placeholder for now, so a run fails rather than read the old store), and check the u/v column names. The reader matches channel names by substring and silently drops names that match no column, so check that GHCNh reads 6 channels in every stage.
+- **Hour indexing.** The training-plan hedgedoc notes that the N320 GEO stores and Ewan's DOP stores (here IASI) index hours as `(h, h+1]`, where the reader expects `[h, h+1)`. For example, the 06:00 GOES scan falls in the 05Z slot. The hedgedoc plans an index overlay before training.
+- **Memory and speed.** The GEO input is about twice sdnbfpve's, so check memory and step time in a short run of stages 2 and 4 first. With sdnbfpve's data on a GH200 (95 GiB usable), stage 2 peaked at 69 GiB allocated (80 GiB reserved), and stage 4 at 82 GiB allocated (92 GiB reserved). Stage 4 is the tight one, and may need FSDP.
+
+## Open choices
+
+None at present.
+
+## Checks
+
+- Stage 1 equals `config/repro_sdnbfpve/improved/stage1_jepa_pretrain.yml` on the merge branch, and stages 2–4 equal `../reproduce-sdnbfpve`, except for `streams_directory`. Compared key by key with OmegaConf.
+- The merged code builds all four stage configs from these files, from the launcher's copy of this directory.
+- Every stream opens with the merged code's readers and returns data for a training and a validation window in each stage. The exceptions are GOES-West v2 and GHCNh with u/v, which are not built yet. GHCNh was checked with the v2.1 store before the switch to u/v.
+- `launch-slurm.py` parses and validates the pipeline.

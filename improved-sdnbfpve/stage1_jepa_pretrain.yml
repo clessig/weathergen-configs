@@ -1,0 +1,275 @@
+# (C) Copyright 2025 WeatherGenerator contributors.
+#
+# This software is licensed under the terms of the Apache Licence Version 2.0
+# which can be obtained at http://www.apache.org/licenses/LICENSE-2.0.
+#
+# In applying this licence, ECMWF does not waive the privileges and immunities
+# granted to it by virtue of its status as an intergovernmental organisation
+# nor does it submit to any jurisdiction.
+
+# Improved sdnbfpve, stage 1 of 4: temporal JEPA pre-training (sdnbfpve's stage: wduc34ev).
+# Base config (fresh training): use with --base-config / base_config. See README.md.
+# Improved sdnbfpve: same chain and dates as sdnbfpve (../reproduce-sdnbfpve), with config
+# fixes (marked "improved:") and new data (see streams/ and README.md).
+# Source: config/config_gjl6a0kb_reproduction_n320_iasi_channels.yml at WeatherGenerator commit
+# 1298747f, a reproduction of gjl6a0kb / uahdb9yl. Values as in sdnbfpve except those marked
+# "improved:", and the one marked "merge:" (old beta1 behaviour, kept as in sdnbfpve).
+
+fe_diffusion_model: False
+
+embed_orientation: "channels"
+embed_unembed_mode: "block"
+embed_dropout_rate: 0.0  # improved: no dropout (sdnbfpve 0.1)
+
+ae_local_dim_embed: 1024
+ae_local_num_blocks: 4
+ae_local_num_heads: 16
+ae_local_dropout_rate: 0.0  # improved: no dropout (sdnbfpve 0.1)
+ae_local_with_qk_lnorm: True
+
+ae_local_num_queries: 1
+ae_local_queries_per_cell: False
+ae_adapter_num_heads: 16
+ae_adapter_embed: 128
+ae_adapter_with_qk_lnorm: True
+ae_adapter_with_residual: True
+ae_adapter_dropout_rate: 0.0  # improved: no dropout (sdnbfpve 0.1)
+
+ae_global_dim_embed: 2048
+ae_global_num_blocks: 5
+ae_global_num_heads: 16
+ae_global_dropout_rate: 0.0  # improved: no dropout (sdnbfpve 0.1)
+ae_global_with_qk_lnorm: True
+ae_global_att_dense_rate: 1.0
+ae_global_block_factor: 64
+ae_global_mlp_hidden_factor: 4
+ae_global_trailing_layer_norm: True
+
+ae_aggregation_num_blocks: 5
+ae_aggregation_num_heads: 16
+ae_aggregation_dropout_rate: 0.0  # improved: no dropout (sdnbfpve 0.1)
+ae_aggregation_with_qk_lnorm: True
+ae_aggregation_att_dense_rate: 1.0
+ae_aggregation_block_factor: 64
+ae_aggregation_mlp_hidden_factor: 4
+
+decoder_type: PerceiverIOCoordConditioning
+pred_adapter_kv: False
+pred_self_attention: True
+pred_dyadic_dims: False
+pred_mlp_adaln: True
+num_class_tokens: 0
+num_register_tokens: 64
+noise_pre_predictor_std: 0
+# improved: no dropout; both keys default to 0.1 in the code when unset
+pred_dropout_rate: 0.0
+embed_final_dropout_rate: 0.0
+
+# forecast engine: unused in stage 1 (forecast.policy is null); stage 2 sets fe_num_blocks: 16
+fe_num_blocks: 6
+fe_num_heads: 16
+fe_dropout_rate: 0.0  # improved: no dropout (sdnbfpve 0.1)
+fe_with_qk_lnorm: True
+fe_layer_norm_after_blocks: [7]
+fe_impute_latent_noise_std: 0.0
+forecast_att_dense_rate: 1.0
+with_step_conditioning: True
+
+healpix_level: 5
+
+rope_2D: True
+# improved: neighbouring cells about 1 apart in 2D RoPE (sdnbfpve: 1.0, i.e. 0.03 apart)
+rope_2D_coord_scale: 30.0
+# improved: pe_global from cell lat/lon (sdnbfpve: cell index, repeats every 1024 cells)
+pe_global_latlon: True
+mlp_type: "swiglu"
+use_xsa: True
+
+with_mixed_precision: True
+with_flash_attention: True
+compile_model: False
+with_fsdp: False
+ddp_find_unused_parameters: False
+attention_dtype: bf16
+mixed_precision_dtype: bf16
+mlp_norm_eps: 1e-5
+norm_eps: 1e-4
+
+latent_noise_kl_weight: 0.0
+latent_noise_gamma: 2.0
+latent_noise_saturate_encodings: 5
+latent_noise_use_additive_noise: False
+latent_noise_deterministic_latents: True
+
+freeze_modules: ""
+
+norm_type: "LayerNorm"
+qk_norm_type: "RMSNorm"
+
+#####################################
+
+streams_directory: "./weathergen-configs/improved-sdnbfpve/streams/stage1_pretrain/"
+streams: ???
+
+# type of zarr_store
+zarr_store: "zip" # "zarr" for LocalStore, "zip" for ZipStore
+
+general:
+
+  # mutable parameters
+  istep: 0
+  rank: ???
+  world_size: ???
+
+  multiprocessing_method: "fork"
+
+  run_id: ???
+  run_history: []
+
+# logging frequency in the training loop (in number of batches)
+train_logging:
+  terminal: 100
+  metrics: 20
+  checkpoint: 500
+  log_grad_norms: False
+
+# parameters for data loading
+data_loading:
+  num_workers: 12
+  num_workers_validation: 4
+  rng_seed: ???
+
+# config for training
+training_config:
+
+  training_mode: ["student_teacher"]
+  teacher_time_offset: 1
+
+  deep_ssl:
+    enabled: True
+    tap_after: ["local2global", "global:0", "global:1"]
+    fusion_hidden_factor: 4
+    level_weights: [0.25, 0.25, 0.25, 0.25]
+
+  context_loss:
+    enabled: False
+
+  # improved: the schedule ends, with its 1024-step cooldown, at step 44,880 on 8 GPUs, near
+  # sdnbfpve's hand-over at 44,300 (sdnbfpve: 96 mini-epochs, cut off at constant lr)
+  num_mini_epochs: 44
+  samples_per_mini_epoch: 8192
+  shuffle: True
+
+  start_date: 1979-01-01T00:00
+  end_date: 2022-12-31T00:00
+
+  time_window_step: 06:00:00
+  time_window_len: 06:00:00
+  window_offset_prediction: 0
+
+  learning_rate_scheduling:
+    lr_start: 1e-6
+    lr_max: 1e-4
+    lr_final_decay: 1e-6
+    lr_final: 0.0
+    num_steps_warmup: 512
+    num_steps_cooldown: 1024
+    policy_warmup: "cosine"
+    policy_decay: "constant"
+    policy_cooldown: "linear"
+    parallel_scaling_policy: "sqrt"
+    # merge: reproduce the original beta1 (OneCycleLR momentum cycling)
+    cycle_momentum: True
+
+  optimizer:
+    grad_clip: 0.25
+    weight_decay: 0.05
+    adamw:
+      beta1: 0.9875
+      beta2: 0.994
+      eps: 2e-8
+
+  losses:
+    physical:
+      enabled: False
+      type: Disabled
+    student-teacher:
+      enabled: True
+      type: LossLatentSSLStudentTeacher
+      weight: 1.0
+      loss_fcts:
+        JEPA:
+          weight: 1
+          loss_extra_args: {temporal: True}
+          out_dim: 2048
+          head: transformer
+          num_blocks: 6
+          num_heads: 16
+          with_qk_lnorm: True
+          intermediate_dim: 1024
+          dropout_rate: 0.0  # improved: no dropout in the JEPA predictor head
+          target_source_correspondence: {"0": {"0": "independent"}}
+      target_and_aux_calc:
+        EMATeacher:
+          ema_ramp_up_ratio: null
+          ema_halflife_in_thousands: 400000
+          model_param_overrides:
+            training_config:
+              losses:
+                student-teacher:
+                  loss_fcts:
+                    JEPA:
+                      head: identity
+
+  model_input:
+    random_easy:
+      masking_strategy: "forecast"
+      num_samples: 1
+      num_steps_input: 1
+      masking_strategy_config: {}
+
+  target_input:
+    random_easy_target:
+      masking_strategy: "forecast"
+      num_samples: 1
+      masking_strategy_config: {}
+
+  # Temporal JEPA uses the step-zero identity forecast path; do not inherit
+  # the offset=1 default used by physical forecasting configurations.
+  forecast:
+    time_step: 00:00:00
+    num_steps: 0
+    offset: 0
+    policy: null
+
+# validation config; full validation config is merge of training and validation config
+validation_config:
+
+  samples_per_mini_epoch: 256
+  shuffle: False
+
+  start_date: 2023-10-01T00:00
+  end_date: 2023-12-31T00:00
+
+  # whether to track the exponential moving average of weights for validation
+  validate_with_ema:
+    enabled: False
+    ema_ramp_up_ratio: 0.09
+    ema_halflife_in_thousands: 1e-3
+
+  # parameters for validation samples that are written to disk
+  output: {
+    num_samples: 0,
+    normalized_samples: False,
+    streams: null,
+    }
+
+  # run validation before training starts (mainly for model development)
+  validate_before_training: False
+
+# Tags for experiment tracking (see the comments in config/default_config.yml)
+wgtags:
+  org: null
+  issue: null
+  exp: null
+  grid: null

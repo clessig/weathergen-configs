@@ -1,0 +1,61 @@
+# Improved sdnbfpve: the complete 4-stage training chain, for launch-slurm.py
+# (WeatherGenerator-private/hpc) with the merged develop code. See README.md in this directory.
+#
+# Run from the WeatherGenerator directory, with this repository cloned (or linked) at
+# ./weathergen-configs. --config-dir copies this directory, stage configs and stream
+# definitions, into each run's code copy. Without it the jobs cannot find the streams.
+#
+#   uv run ../WeatherGenerator-private/hpc/launch-slurm.py \
+#     --config-dir weathergen-configs/improved-sdnbfpve \
+#     --pipeline weathergen-configs/improved-sdnbfpve/improved_sdnbfpve_pipeline.yml
+#
+# Unlike sdnbfpve, every stage runs to the end of its schedule, and the next stage starts from
+# its final checkpoint. If a stage has not finished when its last job ends, the next stage
+# fails at start-up (checkpoint not found): continue the stage with launch-slurm.py
+# --from-run-id <its run id> --run-id <its run id>, then launch the remaining stages by hand.
+# Stages 1 and 2 need 44,880 and 24,480 steps; sdnbfpve's stages ran 44,300 and 23,920
+# steps in 4 x 12 h jobs, and the new GEO streams carry about twice as much input. With 12 h
+# jobs, set a longer job time if your system allows it, for example
+#     slurm_args: ["--time=24:00:00"]
+
+parallelize: false
+
+stages:
+  # Stage 1: temporal JEPA pre-training. 8 GPUs; 44 mini-epochs incl. cooldown.
+  - name: jepapretrain
+    stage: train
+    base_config: ./weathergen-configs/improved-sdnbfpve/stage1_jepa_pretrain.yml
+    chain_jobs: 4
+    nodes: 2
+
+  # Stage 2: 2-step forecast, from stage 1's final checkpoint. 8 GPUs; 24 mini-epochs incl. cooldown.
+  - name: forecast2step
+    stage: train
+    from_run_id: STAGE.jepapretrain
+    mini_epoch: 44
+    config_files:
+      - ./weathergen-configs/improved-sdnbfpve/stage2_forecast_2step.yml
+    chain_jobs: 4
+    nodes: 2
+
+  # Stage 3: 8-step rollout, encoder frozen, from stage 2's final checkpoint. 32 GPUs;
+  # 8 mini-epochs (2,048 steps).
+  - name: rollout8step
+    stage: train
+    from_run_id: STAGE.forecast2step
+    mini_epoch: 24
+    config_files:
+      - ./weathergen-configs/improved-sdnbfpve/stage3_rollout_8step.yml
+    chain_jobs: 1
+    nodes: 8
+
+  # Stage 4: operational-analysis fine-tune, from stage 3's final checkpoint. 32 GPUs;
+  # 4 mini-epochs (1,024 steps).
+  - name: operanft
+    stage: train
+    from_run_id: STAGE.rollout8step
+    mini_epoch: 8
+    config_files:
+      - ./weathergen-configs/improved-sdnbfpve/stage4_operan_finetune.yml
+    chain_jobs: 1
+    nodes: 8

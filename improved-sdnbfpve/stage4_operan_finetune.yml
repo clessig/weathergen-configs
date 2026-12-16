@@ -1,0 +1,51 @@
+# (C) Copyright 2025 WeatherGenerator contributors.
+#
+# This software is licensed under the terms of the Apache Licence Version 2.0
+# which can be obtained at http://www.apache.org/licenses/LICENSE-2.0.
+#
+# In applying this licence, ECMWF does not waive the privileges and immunities
+# granted to it by virtue of its status as an intergovernmental organisation
+# nor does it submit to any jurisdiction.
+
+# Improved sdnbfpve, stage 4 of 4: operational-analysis fine-tune (sdnbfpve's stage: sdnbfpve).
+# Overlay on the final stage 3 checkpoint (train_continue, mini-epoch 8). Needs 8 nodes (32 GPUs).
+# Improved sdnbfpve: same chain and dates as sdnbfpve (../reproduce-sdnbfpve), with config
+# fixes (marked "improved:") and new data (see streams/ and README.md).
+# Source: config/config_gjl_repro_forecast_n320_operan_finetune.yml at WeatherGenerator commit
+# 1298747f. Values unchanged except the one marked "merge:"; freeze_modules was a launch-time
+# --option of sdnbfpve and is written in here.
+
+general:
+  # Restart the lr schedule and the mini-epoch counter for a new fine-tuning run.
+  istep: 0
+
+streams_directory: "./weathergen-configs/improved-sdnbfpve/streams/stage4_operan/"
+
+# Launch-time option of sdnbfpve. The source config froze more (also encoder\.ae_.* and all
+# stream embedders except ERA5_in); sdnbfpve was trained with this shorter regex, so those were trainable.
+freeze_modules: 'latent.*|pred_heads|target_token_engines|embed_target_coords|Ens.*|Target.*|Bilinear.*|encoder\.ln.*|encoder\.q_cells.*|encoder\.q_aux.*'
+
+# logging frequency in the training loop (in number of batches)
+train_logging:
+  checkpoint: 100
+
+# config for training
+training_config:
+
+  start_date: 2016-01-02T00:00
+  end_date: 2022-12-31T00:00
+
+  num_mini_epochs: 4
+
+  learning_rate_scheduling:
+    lr_max: 3e-5
+    num_steps_warmup: 64
+    num_steps_cooldown: 128
+    policy_decay: "cosine"
+    parallel_scaling_policy: "const"
+    # merge: reproduce the original beta1 (OneCycleLR momentum cycling)
+    cycle_momentum: True
+
+# validation config; full validation config is merge of training and validation config
+validation_config:
+  validate_before_training: True
