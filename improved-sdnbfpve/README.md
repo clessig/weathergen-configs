@@ -6,8 +6,8 @@ The sdnbfpve training chain ([../reproduce-sdnbfpve](../reproduce-sdnbfpve)) wit
 
 Changes are in two independent groups, so their effects can be separated:
 
-1. **Config fixes**: `stage1_jepa_pretrain.yml`, marked `improved:`. These are the same as in `config/repro_sdnbfpve/improved/` on the merge branch.
-2. **Data**: `streams/`, including an ERA5 target without `q_10`. Stage files 2–4 are sdnbfpve's, with only `streams_directory` changed.
+1. **Config fixes**: marked `improved:`. Those in `stage1_jepa_pretrain.yml` are the same as in `config/repro_sdnbfpve/improved/` on the merge branch. `stage2_forecast_2step.yml` starts training in 1979.
+2. **Data**: `streams/`, including an ERA5 target without `q_10`. Apart from the 1979 start, stage files 2–4 are sdnbfpve's, with `streams_directory` changed.
 
 | Stage | Config | sdnbfpve's run | Nodes (GPUs) | Starts from | Steps |
 |---|---|---|---|---|---|
@@ -27,6 +27,7 @@ A mini-epoch is 8,192 samples, rounded down to a multiple of the loader workers 
 | All dropout | 0.1 | 0.0 | Covers the encoder, forecast engine, prediction heads and JEPA predictor. This includes `pred_dropout_rate` and `embed_final_dropout_rate`, which default to 0.1 when unset. |
 | Stage 1 `num_mini_epochs` | 96, cut off at step 44,300 | 44, ends at step 44,880 | The schedule finishes with its 1,024-step cooldown, near sdnbfpve's hand-over step. In sdnbfpve, training was cut off at constant learning rate. |
 | Stage 2 length | cut off at step 23,920 | full 24 mini-epochs | Includes the 512-step cooldown, which sdnbfpve missed by 48 steps. |
+| Stages 2–3 training start | 1980-01-01 | 1979-01-01, as in stage 1 | No reason for 1980 was found. The sampler never reads data before the start date, and the first 1979 windows read correctly. This adds 1 year to the 43 years of training data. Each mini-epoch is still 8,192 samples, so the number of steps does not change. |
 
 `cycle_momentum: True` is kept on purpose, so beta1 behaves as in sdnbfpve. Changing the optimiser as well would confound the effect of the other fixes. It can be tested on its own later.
 
@@ -57,7 +58,7 @@ Other ERA5 channels were checked and kept:
 
 ERA5's hour-to-hour changes in upper-level humidity, cloud cover and `t_500` are about twice as large at 09 and 21 UTC, where its 12-hour assimilation windows meet. The configs cannot change this.
 
-The training dates are sdnbfpve's. Observation streams start in their own years: AVHRR 2001, IASI 2007, SEVIRI 2014, Himawari 2015, GOES-East and IODC 2017, GOES-West 2018. GHCNh starts in 1979.
+The training dates are sdnbfpve's, except that stages 2–3 start in 1979. Observation streams start in their own years: AVHRR 2001, IASI 2007, SEVIRI 2014, Himawari 2015, GOES-East and IODC 2017, GOES-West 2018. GHCNh starts in 1979.
 
 ### `data_paths`
 
@@ -98,7 +99,7 @@ None at present.
 
 ## Checks
 
-- Stage 1 equals `config/repro_sdnbfpve/improved/stage1_jepa_pretrain.yml` on the merge branch, and stages 2–4 equal `../reproduce-sdnbfpve`, except for `streams_directory`. Compared key by key with OmegaConf.
+- Stage 1 equals `config/repro_sdnbfpve/improved/stage1_jepa_pretrain.yml` on the merge branch, and stages 2–4 equal `../reproduce-sdnbfpve`, except for `streams_directory` and the stage 2 start date. Compared key by key with OmegaConf.
 - The merged code builds all four stage configs from these files, from the launcher's copy of this directory.
 - Every stream opens with the merged code's readers and returns data for a training and a validation window in each stage. The exceptions are GOES-West v2 and GHCNh with u/v, which are not built yet. GHCNh was checked with the v2.1 store before the switch to u/v.
 - `launch-slurm.py` parses and validates the pipeline.
