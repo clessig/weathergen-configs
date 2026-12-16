@@ -1,0 +1,61 @@
+# sdnbfpve reproduction: the complete 4-stage training chain, for launch-slurm.py
+# (WeatherGenerator-private/hpc) with the merged develop code. See README.md in this directory.
+#
+# Run from the WeatherGenerator directory, with this repository cloned (or linked) at
+# ./weathergen-configs. --config-dir copies this directory, stage configs and stream
+# definitions, into each run's code copy. Without it the jobs cannot find the streams.
+#
+#   uv run ../WeatherGenerator-private/hpc/launch-slurm.py \
+#     --config-dir weathergen-configs/reproduce-sdnbfpve \
+#     --pipeline weathergen-configs/reproduce-sdnbfpve/sdnbfpve_pipeline.yml
+#
+# The original runs were chains of 12 h jobs on JUPITER, the default job length there.
+# Stages 1 and 2 never finished their schedules: the time limit of their last job cut them
+# off, and the next stage started from their `latest` checkpoint (steps 44,300 and 23,920).
+# This pipeline hands over the same way, so the hand-over steps depend on the job length and
+# the training speed. See README.md for how to hand over at a chosen step instead.
+
+parallelize: false
+
+stages:
+  # Stage 1: temporal JEPA pre-training (original run wduc34ev). 8 GPUs, 4 chained jobs.
+  - name: jepapretrain
+    stage: train
+    base_config: ./weathergen-configs/reproduce-sdnbfpve/stage1_jepa_pretrain.yml
+    chain_jobs: 4
+    nodes: 2
+
+  # Stage 2: 2-step forecast (rrvj7vjv), from stage 1's latest checkpoint. 8 GPUs, 4 chained jobs.
+  - name: forecast2step
+    stage: train
+    from_run_id: STAGE.jepapretrain
+    mini_epoch: -1
+    config_files:
+      - ./weathergen-configs/reproduce-sdnbfpve/stage2_forecast_2step.yml
+    chain_jobs: 4
+    nodes: 2
+
+  # Stage 3: 8-step rollout, encoder frozen (nhv6tkln), from stage 2's latest checkpoint.
+  # 32 GPUs. Must finish its 8 mini-epochs (2,048 steps) in one job: stage 4 needs chkpt00008.
+  - name: rollout8step
+    stage: train
+    from_run_id: STAGE.forecast2step
+    mini_epoch: -1
+    config_files:
+      - ./weathergen-configs/reproduce-sdnbfpve/stage3_rollout_8step.yml
+    chain_jobs: 1
+    nodes: 8
+
+  # Stage 4: operational-analysis fine-tune (sdnbfpve), from stage 3's final checkpoint. 32 GPUs.
+  # Job 1 runs the 4 mini-epochs (1,024 steps). Job 2 reproduces the original second job: it
+  # resumes from `latest` (step 968), reruns the last mini-epoch at lr ~4e-9 and ends at step
+  # 1,224, the published weights. With chain_jobs: 1 you get the 1,024-step model instead;
+  # the difference is negligible.
+  - name: operanft
+    stage: train
+    from_run_id: STAGE.rollout8step
+    mini_epoch: 8
+    config_files:
+      - ./weathergen-configs/reproduce-sdnbfpve/stage4_operan_finetune.yml
+    chain_jobs: 2
+    nodes: 8

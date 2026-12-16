@@ -1,0 +1,164 @@
+# (C) Copyright 2025 WeatherGenerator contributors.
+#
+# This software is licensed under the terms of the Apache Licence Version 2.0
+# which can be obtained at http://www.apache.org/licenses/LICENSE-2.0.
+#
+# In applying this licence, ECMWF does not waive the privileges and immunities
+# granted to it by virtue of its status as an intergovernmental organisation
+# nor does it submit to any jurisdiction.
+
+# sdnbfpve reproduction, stage 2 of 4: 2-step physical forecast fine-tune (original run rrvj7vjv).
+# Overlay on the stage 1 checkpoint (train_continue). See README.md.
+# Source: config/config_gjl_repro_finetune_forecast_n320_iasi_channels.yml at WeatherGenerator
+# commit 1298747f. Values unchanged except the one marked "merge:".
+
+# Temporal JEPA has forecast.policy: null, so its forecast engine has no blocks.
+# This recreates the 16-block fixed-rollout forecast engine from scratch.
+fe_num_blocks: 16
+
+freeze_modules: ""
+
+streams_directory: "./weathergen-configs/reproduce-sdnbfpve/streams/gjl6a0kb_reproduction_n320_new_channels_forecast_iasi_channels/"
+
+general:
+  # `num_mini_epochs` is an absolute target: start a new stage at mini-epoch zero rather than
+  # inherit pre-training's step count. launch-slurm.py applies overlays only to chain part 1.
+  istep: 0
+  multiprocessing_method: "spawn"
+
+# parameters for data loading
+data_loading:
+  num_workers: 12
+  num_workers_validation: 4
+  repeat_data_in_mini_epoch: False
+  persistent_workers: False
+  prefetch_factor: 1
+  memory_pinning: False
+
+# logging frequency in the training loop (in number of batches)
+train_logging:
+  terminal: 100
+  metrics: 20
+  checkpoint: 500
+  log_grad_norms: True
+
+# config for training
+training_config:
+
+  training_mode: ["masking"]
+  teacher_time_offset: 0
+
+  deep_ssl:
+    enabled: False
+
+  context_loss:
+    enabled: False
+
+  # sdnbfpve's stage 2 did not finish this schedule: stage 3 started from step 23,920,
+  # 48 steps before the cooldown (see README.md).
+  num_mini_epochs: 24
+  samples_per_mini_epoch: 8192
+  shuffle: True
+
+  start_date: 1980-01-01T00:00
+  end_date: 2022-12-31T00:00
+
+  time_window_step: 06:00:00
+  time_window_len: 06:00:00
+  window_offset_prediction: 0
+
+  learning_rate_scheduling:
+    lr_start: 1e-6
+    lr_max: 8e-5
+    lr_final_decay: 2e-6
+    lr_final: 0.0
+    num_steps_warmup: 256
+    num_steps_cooldown: 512
+    policy_warmup: "cosine"
+    policy_decay: "constant"
+    policy_cooldown: "linear"
+    parallel_scaling_policy: "sqrt"
+    # merge: reproduce the original beta1 (OneCycleLR momentum cycling)
+    cycle_momentum: True
+
+  optimizer:
+    grad_clip: 1.0
+    weight_decay: 0.1
+    log_grad_norms: False
+    adamw:
+      beta1: 0.9875
+      beta2: 0.994
+      eps: 1e-8
+
+  losses:
+    student-teacher:
+      enabled: False
+      type: Disabled
+    forecast:
+      type: LossPhysical
+      loss_fcts:
+        mse: {}
+
+  model_input:
+    random_easy:
+      enabled: False
+      masking_strategy: "forecast"
+      num_samples: 0
+      num_steps_input: 1
+      masking_strategy_config: {}
+    forecasting:
+      masking_strategy: "forecast"
+
+  target_input:
+    random_easy_target:
+      enabled: False
+      masking_strategy: "forecast"
+      num_samples: 1
+      masking_strategy_config: {}
+
+  forecast:
+    time_step: 06:00:00
+    num_steps: 2
+    offset: 1
+    policy: "fixed"
+
+# validation config; full validation config is merge of training and validation config
+validation_config:
+
+  samples_per_mini_epoch: 256
+  shuffle: False
+
+  start_date: 2023-10-01T00:00
+  end_date: 2023-12-31T00:00
+
+  # whether to track the exponential moving average of weights for validation
+  validate_with_ema:
+    enabled: True
+    ema_ramp_up_ratio: 0.09
+    ema_halflife_in_thousands: 600
+
+  # parameters for validation samples that are written to disk
+  output: {
+    num_samples: 0,
+    normalized_samples: False,
+    streams: null,
+    }
+
+  # run validation before training starts (mainly for model development)
+  validate_before_training: False
+
+# test config; full test config is merge of validation and test config
+test_config:
+
+  samples_per_mini_epoch: 128
+  shuffle: False
+
+  start_date: 2023-06-01T00:00
+  end_date: 2023-08-31T00:00
+
+  # parameters for test samples that are written to disk
+  output: {
+    num_samples: 128,
+    normalized_samples: False,
+    streams: null,
+    }
