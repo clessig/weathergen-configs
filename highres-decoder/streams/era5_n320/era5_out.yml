@@ -21,7 +21,7 @@ ERA5 :
   max_num_targets: 542080
   # max_num_targets: 24576
   diagnostic: True
-  # frequencency : 06:00:00
+  frequency : 06:00:00
   embed : 
     net : transformer
     num_tokens : 1
@@ -37,3 +37,21 @@ ERA5 :
   pred_head :
     ens_size : 1
     num_layers : 1
+
+  target_coords :
+    # False | True | sincos_deg
+    abs_coords : False
+    # local coords: each enabled set adds its features
+    local_coords :
+      # where the target point lies relative to all, none, or a list of vertices
+      # False | "all" | ["south_vertex", "east_vertex", "north_vertex", "west_vertex", "center"]
+      relative_to_reference_point: "all"
+      # outline of the cell itself: where its four vertices and center lie relative to each
+      # other (60 values). It does not depend on the target point: all target points of a cell
+      # get the same values. Healpix cells differ in shape and orientation, this describes them
+      cell_shape : False
+      # where the target point lies relative to the centers of the 8 neighboring cells
+      # (24 values)
+      relative_to_nbors : False
+      # whether to normalize the local coordinate features
+      normalization: True
