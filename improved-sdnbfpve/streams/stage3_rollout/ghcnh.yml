@@ -7,21 +7,22 @@
 # granted to it by virtue of its status as an intergovernmental organisation
 # nor does it submit to any jurisdiction.
 
-# Land surface stations from GHCNh v2.1, station split 'train' (the 'holdout' stations are kept
-# for verification). Replaces sdnbfpve's SurfaceCombined (SYNOP, ships, buoys) stream; same
-# architecture. Wind is given as u, v and speed. Direction is not used: it wraps at north, and u/v
-# carry it. Speed is kept because 1-4% of reports (mostly light, variable winds) have no direction.
-# The u/v column names are provisional until the new store exists. The reader silently drops names
-# that match no column, so check that the stream reads 6 channels.
+# Land surface stations from GHCNh v2.1. Replaces sdnbfpve's SurfaceCombined (SYNOP, ships, buoys)
+# stream; same architecture. Wind is given as u, v and speed. Direction is not used: it wraps at
+# north, and u/v carry it. Speed is kept because 1-4% of reports (mostly light, variable winds) have
+# no direction. The reader keeps a column only if a name below is a substring of it, and silently
+# drops names that match no column, so check how many channels the stream reads.
 GHCNh :
   type : obs
   stream_id : 30
-  # TODO: set to the GHCNh store with u/v wind columns when it is built (the '-train' station
-  # split). The placeholder fails with FileNotFoundError, so a run cannot use the old store.
-  filenames : ['TODO-ghcnh-with-wind-uv-train.zarr']
+  # Provisional (2026-12-21), see the README: this store has all stations (no train/holdout split;
+  # which to train on is undecided), no wind speed column (so obsvalue_wind_speed matches nothing and
+  # the stream reads 5 channels), and its hourly index is still (h, h+1], so it loses the reports
+  # stamped at a window start until it is re-indexed [h, h+1).
+  filenames : ['observations-noaa-ghcnh-1979-2025-qc-v2.1-uv.zarr']
   coords_channels : ['latitude', 'longitude']
-  source: ['obsvalue_temperature', 'obsvalue_dew_point_temperature', 'obsvalue_station_level_pressure', 'obsvalue_wind_speed', 'obsvalue_wind_u', 'obsvalue_wind_v']
-  target: ['obsvalue_temperature', 'obsvalue_dew_point_temperature', 'obsvalue_station_level_pressure', 'obsvalue_wind_speed', 'obsvalue_wind_u', 'obsvalue_wind_v']
+  source: ['obsvalue_temperature', 'obsvalue_dew_point_temperature', 'obsvalue_station_level_pressure', 'obsvalue_wind_speed', 'obsvalue_u', 'obsvalue_v']
+  target: ['obsvalue_temperature', 'obsvalue_dew_point_temperature', 'obsvalue_station_level_pressure', 'obsvalue_wind_speed', 'obsvalue_u', 'obsvalue_v']
   geoinfo_channels : ['elevation', 'cos_sza', 'cos_local_time', 'sin_local_time', 'cos_julian_day', 'sin_julian_day']
   loss_weight : 1.0
   token_size : 256
