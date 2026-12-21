@@ -38,8 +38,11 @@ ERA5 :
     ens_size : 1
     num_layers : 1
   target_channel_weights: null
+  # improved: 2t raised from 10 to 20 in sdnbfpve's stage-3/4 block, used in stages 2-4. The loss is
+  # the plain mean over channels, so 2t's share of the ERA5 loss goes from 10/273 (3.7%) to 20/283
+  # (7%). Validation losses are always unweighted.
   channel_weights :
-    2t : 10.0
+    2t : 20.0
     10u : 2.0
     10v : 2.0
     q_10: 1.0
