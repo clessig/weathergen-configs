@@ -127,7 +127,7 @@ METEOSAT_SEVIRI_IODC :
     num_layers : 1
 
 
-# v2 (scan-time fix) still being built
+# v2: scan times fixed, indexed [h, h+1); reader-checked 2026-12-23
 GOES_ABI_WEST :
   type : obs
   stream_id : 14

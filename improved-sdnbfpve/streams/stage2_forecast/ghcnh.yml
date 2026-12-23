@@ -15,11 +15,11 @@
 GHCNh :
   type : obs
   stream_id : 30
-  # Provisional (2026-12-21), see the README: this store has all stations (no train/holdout split;
-  # which to train on is undecided), no wind speed column (so obsvalue_wind_speed matches nothing and
-  # the stream reads 5 channels), and its hourly index is still (h, h+1], so it loses the reports
-  # stamped at a window start until it is re-indexed [h, h+1).
-  filenames : ['observations-noaa-ghcnh-1979-2025-qc-v2.1-uv.zarr']
+  # -clean (2026-12-23), see the README: our copy of ecme5485's u/v store without the rows that have no
+  # observation (missing values reach the model as 0, the mean), indexed [h, h+1). All stations, no
+  # train/holdout split, by choice. No wind speed column, so obsvalue_wind_speed matches nothing and
+  # the stream reads 5 channels.
+  filenames : ['observations-noaa-ghcnh-1979-2025-qc-v2.1-uv-clean.zarr']
   coords_channels : ['latitude', 'longitude']
   source: ['obsvalue_temperature', 'obsvalue_dew_point_temperature', 'obsvalue_station_level_pressure', 'obsvalue_wind_speed', 'obsvalue_u', 'obsvalue_v']
   target: ['obsvalue_temperature', 'obsvalue_dew_point_temperature', 'obsvalue_station_level_pressure', 'obsvalue_wind_speed', 'obsvalue_u', 'obsvalue_v']
